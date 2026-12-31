@@ -16,12 +16,29 @@
 
 ## Quick start
 
-From a local checkout of this repository, use Python 3.11 or later. The search contacts external databases. Use a public topic for the first run.
+Use **Python 3.11 or later** in a fresh virtual environment. This command installs the current `main` branch of [chenred32/scansci-find](https://github.com/chenred32/scansci-find) without Git.
 
-```powershell
-python -m pip install -e .          # Python 3.11+, no mandatory runtime dependencies
-scansci-find search "urban heat island" --depth standard --verify-identifiers --resolve-oa --find-preprints --out runs/heat
+<details>
+<summary>Create a virtual environment</summary>
+
+To create a virtual environment, run `python -m venv .venv`. Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell on Windows or `source .venv/bin/activate` in Bash or Zsh on macOS and Linux.
+
+</details>
+
+```bash
+python -m pip install "https://github.com/chenred32/scansci-find/archive/refs/heads/main.zip"
+scansci-find --help
 ```
+
+For MCP over stdio, set the command to `scansci-find-mcp` with no arguments. If your client cannot find it, use the executable's full path in the virtual environment.
+
+Try a public topic first. The search contacts external databases. See [Configuration](#configuration) for source-specific API keys and contact details.
+
+```bash
+scansci-find search "urban heat island" --depth quick --limit 5 --out runs/heat
+```
+
+For DOI checks and open copies, add `--verify-identifiers --resolve-oa --find-preprints` to the search command.
 
 Look in `runs/heat` for `candidates.json` and the coverage report. Pick one record, check its DOI against the source and confirm which databases were queried. A skipped database tells you nothing about whether it holds relevant papers.
 
@@ -40,7 +57,7 @@ Stop before downloading full texts or writing to Zotero.
 The first two commands illustrate a two-pass search. Inspect the first pass and use its actual saved path before running the next command. The final command is a separate benchmark.
 
 ```powershell
-scansci-find explore "diffusion models" --domain medicine --limit 30    # two-pass pass 1: summary table
+scansci-find explore "diffusion models" --domain medicine --limit 30 --out runs/explore.json  # two-pass pass 1: summary table
 scansci-find deep-fetch runs/explore.json --out runs/explore-deep.json # pass 2: deep enrichment
 scansci-find benchmark "urban heat island" --sample-size 100 --out runs/bench   # reproducible coverage benchmark
 ```
@@ -49,12 +66,14 @@ scansci-find benchmark "urban heat island" --sample-size 100 --out runs/bench   
 
 `candidates.json`, `download_queue.json`, `oa_manifest.json` (routing `open_pdf` records to direct download and `needs_institution` records to the institutional phase), `coverage_report`, `PRISMA.md`, `benchmark_report`, `preprint_report.json`, `code_report.json`, and more.
 
-For a handoff to ScanSci PDF, inspect the manifest and restrict sources to open copies and your authorized institutional access. Replace `runs/x` with your actual run directory.
+To retrieve full texts, install [ScanSci PDF](https://github.com/chenred32/scansci-pdf) in the same environment. Review `oa_manifest.json` first and keep only papers you are authorized to access. This example uses the directory from the quick start.
 
-```powershell
-scansci-pdf manifest runs/x/oa_manifest.json --output runs/x/pdfs   # manifest-routed downloads
-scansci-find reconcile runs/x                                       # write download outcomes back: downloaded / anti_bot_blocked / html_not_pdf
+```bash
+python -m pip install "https://github.com/chenred32/scansci-pdf/archive/refs/heads/main.zip"
+scansci-pdf manifest runs/heat/oa_manifest.json --output runs/heat/pdfs
 ```
+
+Check `runs/heat/pdfs/download_results.json` for the outcome of each request. The current `manifest` command writes a `results` field. Find's `reconcile` expects `entries` in the run directory, so it cannot read this report directly.
 
 ## Product boundaries
 
@@ -90,7 +109,7 @@ The protocol separates four concepts that older search tools often blur:
 | Capability | Description |
 |---|---|
 | Multi-source search | OpenAlex / Crossref / Semantic Scholar / arXiv / DBLP / PubMed / Europe PMC / Zenodo / DataCite / OpenML / Hugging Face / Kaggle / Baidu Scholar / CNKI, routed by domain |
-| CDP browser sources | Google Scholar and CNKI drive your own Chrome (remote debugging), carrying login state without any credential handling; `pip install scansci-find[cdp]` |
+| CDP browser sources | Google Scholar and CNKI use your Chrome session via remote debugging. See [CDP setup](#configuration). |
 | Query expansion | Built-in bidirectional abbreviation pairs and per-domain synonyms; expansion is a pure function so protocol fingerprints stay stable; user vocab via `SCANSCI_FIND_VOCAB_DIR` |
 | Sorting | `--sort relevance\|recency\|citations`; recency flags papers from the last 6 months as `[新]` and places them first |
 | Chinese routing | `--domain chinese_general --cn`; CNKI / Baidu Scholar / Wanfang / CQVIP / NSSD |
@@ -151,7 +170,7 @@ Copy `.env.example` values into your own environment or an ignored local configu
 - `UNPAYWALL_EMAIL` or `SCANSCI_FIND_CONTACT_EMAIL`: required for Unpaywall resolution; contact variables identify the caller responsibly.
 - Concurrency: source loops and verification default to 8 workers (`SCANSCI_FIND_SEARCH_WORKERS`), Unpaywall lookups to `SCANSCI_FIND_OA_WORKERS`; set to `1` for strictly serial behavior. Citation expansion stays serial (OpenCitations rate limiter holds per-instance state).
 - `SCANSCI_FIND_VOCAB_DIR`: custom query-expansion vocabulary (`{"pairs": {...}, "synonyms": {...}}` JSON files).
-- CDP sources (Google Scholar / CNKI) need `pip install scansci-find[cdp]` and a Chrome with remote debugging enabled (`chrome://inspect/#remote-debugging`); otherwise they degrade to `blocked_configuration`. `scansci-find browser-doctor` reports a `cdp_chrome` candidate.
+- CDP sources (Google Scholar / CNKI) need `python -m pip install "scansci-find[cdp] @ https://github.com/chenred32/scansci-find/archive/refs/heads/main.zip"` and a Chrome with remote debugging enabled (`chrome://inspect/#remote-debugging`). Otherwise they report `blocked_configuration`. `scansci-find browser-doctor` reports a `cdp_chrome` candidate.
 - CNKI remains compatible with the previous variable:
 
 ```powershell
@@ -171,6 +190,8 @@ Existing `scansci-find search`, `search_science`, legacy candidate fields, Journ
 
 ## Acknowledgements
 
+chenred32 maintains this fork independently. The original project was created by Rimagination (easyseek).
+
 The retrieval protocol, measurement machinery, and browser-source designs in this project were informed by two open-source projects:
 
 - [lit-search](https://github.com/luwill/research-skills) — protocol-first high-recall retrieval with gold-set recall, saturation criteria, and PRISMA honesty; its documented coverage measurements motivated our reproducible `benchmark` command.
@@ -182,7 +203,7 @@ Both are MIT-licensed; this project re-implements and extends those ideas in its
 
 MIT
 
-## About the author
+## Original author
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/Rimagination/easygee/main/assets/readme/author-card.webp"><img src="https://raw.githubusercontent.com/Rimagination/easygee/main/assets/readme/author-card.webp" width="800" alt="Contact card for 川柏同学 with GitHub handle Rimagination and a WeChat QR code. Open the full-size image."></a>
@@ -191,12 +212,12 @@ MIT
 ## Star History
 
 <p align="center">
-  <a href="https://www.star-history.com/?repos=Rimagination%2Feasyseek&amp;type=date&amp;legend=top-left">
+  <a href="https://www.star-history.com/?repos=chenred32%2Fscansci-find&amp;type=date&amp;legend=top-left">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Rimagination%2Feasyseek&amp;type=date&amp;legend=top-left&amp;theme=dark">
-      <img src="https://api.star-history.com/svg?repos=Rimagination%2Feasyseek&amp;type=date&amp;legend=top-left&amp;theme=light" width="720" alt="GitHub star history for Rimagination/easyseek">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=chenred32%2Fscansci-find&amp;type=date&amp;legend=top-left&amp;theme=dark">
+      <img src="https://api.star-history.com/svg?repos=chenred32%2Fscansci-find&amp;type=date&amp;legend=top-left&amp;theme=light" width="720" alt="GitHub star history for chenred32/scansci-find">
     </picture>
   </a>
 </p>
 
-[Open the interactive Star History chart](https://www.star-history.com/?repos=Rimagination%2Feasyseek&type=date&legend=top-left)
+[Open the interactive Star History chart](https://www.star-history.com/?repos=chenred32%2Fscansci-find&type=date&legend=top-left)

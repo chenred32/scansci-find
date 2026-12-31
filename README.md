@@ -16,12 +16,29 @@
 
 ## 一分钟开始
 
-在仓库根目录使用 Python 3.11 或更高版本。检索会访问外部数据库，第一次可以用公开主题试跑。
+使用 **Python 3.11 或更高版本**，建议先激活一个新的虚拟环境。以下命令直接安装 [chenred32/scansci-find](https://github.com/chenred32/scansci-find) 的 `main` 分支，无需安装 Git。
 
-```powershell
-python -m pip install -e .          # Python 3.11+，核心零依赖
-scansci-find search "urban heat island" --depth standard --verify-identifiers --resolve-oa --find-preprints --out runs/heat
+<details>
+<summary>如何创建和激活虚拟环境</summary>
+
+首次使用可运行 `python -m venv .venv` 创建环境。在 Windows 上的 PowerShell 中执行 `.\.venv\Scripts\Activate.ps1` 激活，macOS 或 Linux 的 Bash、Zsh 用户执行 `source .venv/bin/activate`。
+
+</details>
+
+```bash
+python -m pip install "https://github.com/chenred32/scansci-find/archive/refs/heads/main.zip"
+scansci-find --help
 ```
+
+接入 MCP 时，选择 stdio，启动命令填 `scansci-find-mcp`，参数留空。客户端找不到命令时，请填写虚拟环境中该程序的完整路径。
+
+第一次可以用公开主题试跑。检索会访问外部数据库，部分来源需要你自己的 API Key 或联系邮箱，详见[配置](#配置)。
+
+```bash
+scansci-find search "urban heat island" --depth quick --limit 5 --out runs/heat
+```
+
+需要核对 DOI 和查找开放全文时，可在检索命令中加上 `--verify-identifiers --resolve-oa --find-preprints`。
 
 在 `runs/heat` 里查看 `candidates.json` 和覆盖报告。任选一条，回到来源核对 DOI，再看哪些库实际参与了检索。没有查询某个库时，不能据此判断该库没有相关论文。
 
@@ -39,7 +56,7 @@ scansci-find search "urban heat island" --depth standard --verify-identifiers --
 前两条命令演示两轮探索。先检查第一轮的结果，确认文件路径，再执行第二条。最后一条用于独立的覆盖率测试。
 
 ```powershell
-scansci-find explore "diffusion models" --domain medicine --limit 30    # 两遍交互：先出摘要表
+scansci-find explore "diffusion models" --domain medicine --limit 30 --out runs/explore.json  # 两遍交互：先出摘要表
 scansci-find deep-fetch runs/explore.json --out runs/explore-deep.json # 确认核心论文后深拉
 scansci-find benchmark "urban heat island" --sample-size 100 --out runs/bench   # 可复现的覆盖率基准
 ```
@@ -48,12 +65,14 @@ scansci-find benchmark "urban heat island" --sample-size 100 --out runs/bench   
 
 `candidates.json`、`download_queue.json`、`oa_manifest.json`（open_pdf 直接下载 / needs_institution 走机构阶段的路由清单）、`coverage_report`、`PRISMA.md`、`benchmark_report`、`preprint_report.json`、`code_report.json` 等。
 
-交给 ScanSci PDF 前请检查清单，限定为开放副本和你有权访问的机构来源。把 `runs/x` 替换成实际目录。
+需要获取全文时，在同一环境安装 [ScanSci PDF](https://github.com/chenred32/scansci-pdf)。先检查 `oa_manifest.json`，只保留有权访问的文献。下面沿用第一个示例的结果目录。
 
-```powershell
-scansci-pdf manifest runs/x/oa_manifest.json --output runs/x/pdfs   # 按 manifest 路由下载
-scansci-find reconcile runs/x                                       # 下载结果回写候选：downloaded / anti_bot_blocked / html_not_pdf
+```bash
+python -m pip install "https://github.com/chenred32/scansci-pdf/archive/refs/heads/main.zip"
+scansci-pdf manifest runs/heat/oa_manifest.json --output runs/heat/pdfs
 ```
+
+在 `runs/heat/pdfs/download_results.json` 中查看逐篇结果。当前 `manifest` 把结果写在 `results` 字段中，Find 的 `reconcile` 从检索目录读取 `entries` 字段，暂时无法直接回写这份报告。
 
 ## 产品边界
 
@@ -89,7 +108,7 @@ question -> protocol -> volume estimate -> 4-record smoke test
 | 能力 | 说明 |
 |---|---|
 | 多源检索 | OpenAlex / Crossref / Semantic Scholar / arXiv / DBLP / PubMed / Europe PMC / Zenodo / DataCite / OpenML / Hugging Face / Kaggle / 百度学术 / CNKI，按 domain 路由 |
-| CDP 浏览器源 | Google Scholar 与 CNKI 驱动用户自己的 Chrome（远程调试），登录态自动携带、无凭证处理；`pip install scansci-find[cdp]` |
+| CDP 浏览器源 | Google Scholar 与 CNKI 驱动用户自己的 Chrome（远程调试），登录态自动携带、无凭证处理；[CDP 配置](#配置) |
 | query 扩展 | 内置缩写-全称双向对与学科同义词，纯函数、协议指纹稳定；`SCANSCI_FIND_VOCAB_DIR` 可加自定义词表 |
 | 排序 | `--sort relevance\|recency\|citations`；recency 把近 6 个月文献标 `[新]` 置顶 |
 | 中文路由 | `--domain chinese_general --cn`，CNKI / 百度学术 / Wanfang / CQVIP / NSSD |
@@ -150,7 +169,7 @@ v0.1 兼容工具：`health_check`、`list_sources`、`search_science`、`screen
 - `UNPAYWALL_EMAIL` 或 `SCANSCI_FIND_CONTACT_EMAIL`：Unpaywall 解析必需；联系邮箱用于负责任的 API 识别。
 - 并发：源循环与验证默认 8 worker（`SCANSCI_FIND_SEARCH_WORKERS`），Unpaywall 并发 `SCANSCI_FIND_OA_WORKERS`；设为 `1` 强制串行。引文扩展保持串行（OpenCitations 限速器为实例状态）。
 - `SCANSCI_FIND_VOCAB_DIR`：自定义 query 扩展词表（`{"pairs": {...}, "synonyms": {...}}` JSON）。
-- CDP 源（Google Scholar / CNKI）需要 `pip install scansci-find[cdp]` 与开启远程调试的 Chrome（`chrome://inspect/#remote-debugging`）；否则优雅降级为 `blocked_configuration`。`scansci-find browser-doctor` 会报告 `cdp_chrome` 候选。
+- CDP 源（Google Scholar / CNKI）需要 `python -m pip install "scansci-find[cdp] @ https://github.com/chenred32/scansci-find/archive/refs/heads/main.zip"` 与开启远程调试的 Chrome（`chrome://inspect/#remote-debugging`）。未满足条件时返回 `blocked_configuration`。`scansci-find browser-doctor` 会报告 `cdp_chrome` 候选。
 - CNKI 兼容既有变量：
 
 ```powershell
@@ -170,6 +189,8 @@ $env:SCANSCI_FIND_CNKI_MCP_COMMAND='["uvx","--from","git+https://github.com/h-lu
 
 ## 致谢
 
+本版本由 chenred32 独立维护，基于 Rimagination 的 easyseek 项目。
+
 本项目的检索协议、测量机制与浏览器源设计受两个开源项目启发：
 
 - [lit-search](https://github.com/luwill/research-skills) — 协议先行的查全检索、金标准召回、饱和判据与 PRISMA 诚实；其记录在案的覆盖率测量促成了我们可复现的 `benchmark` 命令。
@@ -181,7 +202,7 @@ $env:SCANSCI_FIND_CNKI_MCP_COMMAND='["uvx","--from","git+https://github.com/h-lu
 
 MIT
 
-## 作者名片
+## 原作者名片
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/Rimagination/easygee/main/assets/readme/author-card.webp"><img src="https://raw.githubusercontent.com/Rimagination/easygee/main/assets/readme/author-card.webp" width="800" alt="川柏同学的名片，含 GitHub 账号 Rimagination 和微信二维码。点击查看原图。"></a>
@@ -190,12 +211,12 @@ MIT
 ## Star History
 
 <p align="center">
-  <a href="https://www.star-history.com/?repos=Rimagination%2Feasyseek&amp;type=date&amp;legend=top-left">
+  <a href="https://www.star-history.com/?repos=chenred32%2Fscansci-find&amp;type=date&amp;legend=top-left">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Rimagination%2Feasyseek&amp;type=date&amp;legend=top-left&amp;theme=dark">
-      <img src="https://api.star-history.com/svg?repos=Rimagination%2Feasyseek&amp;type=date&amp;legend=top-left&amp;theme=light" width="720" alt="GitHub Star 变化曲线 · Rimagination/easyseek">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=chenred32%2Fscansci-find&amp;type=date&amp;legend=top-left&amp;theme=dark">
+      <img src="https://api.star-history.com/svg?repos=chenred32%2Fscansci-find&amp;type=date&amp;legend=top-left&amp;theme=light" width="720" alt="GitHub Star 变化曲线 · chenred32/scansci-find">
     </picture>
   </a>
 </p>
 
-[查看交互版 Star History](https://www.star-history.com/?repos=Rimagination%2Feasyseek&type=date&legend=top-left)
+[查看交互版 Star History](https://www.star-history.com/?repos=chenred32%2Fscansci-find&type=date&legend=top-left)
