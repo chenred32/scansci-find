@@ -73,7 +73,19 @@ python -m pip install "https://github.com/chenred32/scansci-pdf/archive/refs/hea
 scansci-pdf manifest runs/heat/oa_manifest.json --output runs/heat/pdfs
 ```
 
-Check `runs/heat/pdfs/download_results.json` for the outcome of each request. The current `manifest` command writes a `results` field. Find's `reconcile` expects `entries` in the run directory, so it cannot read this report directly.
+Review `runs/heat/pdfs/download_results.json`, then write the outcomes back to the search results.
+
+```bash
+scansci-find reconcile runs/heat
+```
+
+Find looks for `download_results.json` in the run directory and its `pdfs/` subdirectory. If both contain a report or you saved it elsewhere, select the file explicitly.
+
+```bash
+scansci-find reconcile runs/heat --results runs/heat/pdfs/download_results.json
+```
+
+Find matches DOI or arXiv IDs, updates `candidates.json` and `candidates.jsonl` in place, and records counts and the selected report path in `reconcile_report.json`. It reads both current `entries` and legacy `results` reports. You can reuse an existing report without downloading papers again.
 
 ## Product boundaries
 

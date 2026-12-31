@@ -94,6 +94,10 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark.add_argument("--out", required=True)
     reconcile = sub.add_parser("reconcile", help="Write actual download outcomes (download_results.json from scansci-pdf) back into a find run's candidates.")
     reconcile.add_argument("runs_dir")
+    reconcile.add_argument(
+        "--results", type=Path, metavar="FILE",
+        help="Path to download_results.json (default: look in RUN_DIR and RUN_DIR/pdfs).",
+    )
     explore = sub.add_parser("explore", help="Pass 1: quick search with a lightweight summary table before deep work.")
     explore.add_argument("query")
     explore.add_argument("--domain", choices=sorted(DOMAIN_PROFILES), default="general")
@@ -434,9 +438,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "reconcile":
         from scansci_find.reconcile import reconcile
 
-        report = reconcile(args.runs_dir)
+        report = reconcile(args.runs_dir, results_file=args.results)
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0
+        return 1 if "error" in report else 0
     if args.command == "explore":
         payload = ScanSciFindService().explore(
             args.query,

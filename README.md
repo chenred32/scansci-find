@@ -72,7 +72,19 @@ python -m pip install "https://github.com/chenred32/scansci-pdf/archive/refs/hea
 scansci-pdf manifest runs/heat/oa_manifest.json --output runs/heat/pdfs
 ```
 
-在 `runs/heat/pdfs/download_results.json` 中查看逐篇结果。当前 `manifest` 把结果写在 `results` 字段中，Find 的 `reconcile` 从检索目录读取 `entries` 字段，暂时无法直接回写这份报告。
+查看 `runs/heat/pdfs/download_results.json` 中的逐篇结果，确认后运行以下命令回写下载状态。
+
+```bash
+scansci-find reconcile runs/heat
+```
+
+Find 在检索目录及其 `pdfs/` 子目录中查找 `download_results.json`。如果两处都有报告，或文件保存在其他位置，请明确指定要使用的文件。
+
+```bash
+scansci-find reconcile runs/heat --results runs/heat/pdfs/download_results.json
+```
+
+Find 按 DOI 或 arXiv 编号匹配，原位更新 `candidates.json` 和 `candidates.jsonl`，并在 `reconcile_report.json` 中记录采用的报告路径、匹配数和下载成功数。旧版 `results` 和新版 `entries` 报告均可直接使用，无需重新下载论文。
 
 ## 产品边界
 
